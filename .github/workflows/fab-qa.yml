@@ -1,0 +1,32 @@
+name: fab-qa
+on:
+  push:
+  pull_request:
+
+jobs:
+  qa:
+    name: fabqa suite (34 checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install pytest pyyaml jsonschema
+
+      - name: Unit tests (rules + fixtures)
+        run: pytest factory/qa/tests -q
+
+      - name: Compile all factory code
+        run: python -m compileall -q factory tools
+
+      - name: Rule count guard (must stay in sync with docs)
+        run: |
+          PYTHONPATH=factory/qa python -c "
+          from fabqa.checks import RULES
+          assert len(RULES) == 34, f'expected 34 rules, got {len(RULES)}'
+          print(f'{len(RULES)} rules registered OK')
+          "

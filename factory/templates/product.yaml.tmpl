@@ -1,0 +1,36 @@
+# {{title}} — product manifest (managed by the factory)
+slug: {{slug}}
+title: "{{title}}"
+version: {{version}}
+seller: Dawsha
+fab_listing: ""            # set after first publish
+status: draft
+license: standard          # standard | cc-by
+free: false
+price: 9.99                # or free: true
+
+ai_assisted: true          # disclose per Fab AI policy — fabqa F05 enforces
+
+unity:
+  min_version: "2022.3"    # ONE truth — description is generated from this
+  render_pipelines: [Built-in, URP]
+  has_package_dependencies: false
+  platforms: [Windows, macOS, Linux]
+
+artifacts:                 # naming enforced by fabqa B04
+  unitypackage: {{slug}}_unity_v{{version}}.unitypackage
+  complete_zip: {{slug}}_complete_v{{version}}.zip
+
+# Every number that appears in the listing lives HERE and only here.
+claims:
+  assets: 0                # ← fill in: total assets
+  icons: 0
+  themes: 1
+  qa_checks: 34
+
+themes:
+  - default
+
+limits:
+  complete_zip_max_bytes: 6442450944   # 6 GB
+  unitypackage_max_bytes: 6442450944

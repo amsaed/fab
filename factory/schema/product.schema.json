@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/amsaed/fab/factory/schema/product.schema.json",
+  "title": "Fab Factory product manifest",
+  "description": "product.yaml — single source of truth for a product's claims, artifacts and limits",
+  "type": "object",
+  "required": ["slug", "title", "version", "license", "ai_assisted", "unity", "artifacts", "claims", "themes"],
+  "additionalProperties": true,
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_]*$",
+      "description": "Fab-safe product slug; also names the package root folder"
+    },
+    "title": { "type": "string", "minLength": 3 },
+    "version": { "type": "integer", "minimum": 1 },
+    "seller": { "type": "string" },
+    "fab_listing": { "type": "string" },
+    "status": { "enum": ["draft", "pending", "changes_needed", "live"] },
+    "license": { "enum": ["standard", "cc-by"] },
+    "free": { "type": "boolean" },
+    "price": { "type": ["number", "null"], "minimum": 0 },
+    "ai_assisted": {
+      "type": "boolean",
+      "description": "Must be disclosed in the listing description (fabqa F05)"
+    },
+    "no_ai_training_tag": { "type": "boolean" },
+    "allows_binaries": { "type": "boolean" },
+    "code_plugin": { "type": "boolean" },
+    "unity": {
+      "type": "object",
+      "required": ["min_version"],
+      "properties": {
+        "min_version": { "type": "string", "pattern": "^20[0-9]{2}" },
+        "description_min_version": { "type": "string" },
+        "render_pipelines": { "type": "array", "items": { "type": "string" } },
+        "has_package_dependencies": { "type": "boolean" },
+        "platforms": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "required": ["unitypackage", "complete_zip"],
+      "properties": {
+        "unitypackage": { "type": "string", "pattern": "_unity_v[0-9]+\\.unitypackage$" },
+        "complete_zip": { "type": "string", "pattern": "_complete_v[0-9]+\\.zip$" }
+      }
+    },
+    "claims": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Every number that appears in the listing description",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "themes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+      "uniqueItems": true
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    }
+  }
+}

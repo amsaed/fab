@@ -1,0 +1,16 @@
+title: "MegaUI - Game UI Design System"
+description_file: description.md
+tags_file: tags.txt
+license: standard
+free: false
+formats:
+  - type: unity
+    file: megaui_unity_v1002.unitypackage
+    size_mb: 75.98
+  - type: additional
+    file: megaui_complete_v100.zip
+    size_mb: 77
+media:
+  thumbnail: media/thumbnail.png
+  gallery_dir: media/gallery
+  videos_dir: media/videos
