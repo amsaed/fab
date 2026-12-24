@@ -130,13 +130,35 @@ def test_e2e_generate_build_qa(tmp_path: Path):
     summary = generate(product_dir)
     assert summary["models"] == claims["pieces"] + claims["props"]
     assert summary["textures"] == claims["textures"]
-    assert (product_dir / "source" / "hexforge_unity_v1001.unitypackage").exists()
 
     build = subprocess.run(
         [sys.executable, str(REPO_ROOT / "tools" / "build_release.py"),
          "--product", str(product_dir)],
         capture_output=True, text=True, cwd=REPO_ROOT, timeout=300)
     assert build.returncode == 0, f"build failed:\n{build.stdout}\n{build.stderr}"
+
+    # the unitypackage must contain EVERYTHING the shipped zip contains
+    # (user requirement: "الـ unity يبقى فيه كل حاجة وكل اللي في الزيب")
+    import tarfile
+    import zipfile as zf_mod
+
+    with zf_mod.ZipFile(product_dir / "dist" / "hexforge_complete_v1001.zip") as zf:
+        zip_files = {n.split("/", 1)[1] for n in zf.namelist()
+                     if not n.endswith("/")}
+    up_path = product_dir / "dist" / "hexforge_unity_v1001.unitypackage"
+    assert up_path.exists()
+    with tarfile.open(up_path, "r:gz") as tf:
+        unity_files = set()
+        for m in tf.getmembers():
+            if m.name.endswith("/pathname"):
+                p = tf.extractfile(m).read().decode()
+                if p.startswith("Assets/Hexforge/"):
+                    unity_files.add(p[len("Assets/Hexforge/"):])
+    missing = zip_files - unity_files
+    assert not missing, f"unitypackage missing zip contents: {missing}"
+    # …plus the Unity-only extras
+    assert "Materials/HexforgeClean.mat" in unity_files
+    assert "Scripts/HexforgeThemeSwitcher.cs" in unity_files
 
     report = run(product_dir)
     failed = [(r.rule.id, [i.message for i in r.errors])

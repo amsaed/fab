@@ -23,11 +23,6 @@ from tools.gen3d.objio import write_mtl, write_obj         # noqa: E402
 from tools.gen3d.pngio import write_png                    # noqa: E402
 from tools.gen3d.raster import Placed, render              # noqa: E402
 from tools.gen3d.textures import generate_texture_set      # noqa: E402
-from tools.gen3d.unitypack import (UnityAsset, asset_guid,  # noqa: E402
-                                   material_yaml, write_unitypackage)
-from tools.gen3d import unity_scripts                      # noqa: E402
-
-import yaml  # noqa: E402
 
 PACKAGE_README = """# HEXFORGE — Advanced Modular Sci-Fi Kit
 
@@ -141,10 +136,6 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
     (pkg / "models").mkdir(parents=True, exist_ok=True)
     (pkg / "textures").mkdir(parents=True, exist_ok=True)
 
-    meta = yaml.safe_load((product_dir / "product.yaml").read_text(encoding="utf-8"))
-    slug = str(meta["slug"])
-    version = int(meta["version"])
-
     pieces, props = build_kit()
     models = pieces + props
     models_by_name = dict(models)
@@ -183,47 +174,9 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
     (pkg / "README.md").write_text(PACKAGE_README, encoding="utf-8")
     (pkg / "LICENSE").write_text(PACKAGE_LICENSE, encoding="utf-8")
 
-    # ── unitypackage (Unity-native import path) ──────────────────────
-    root = "Assets/Hexforge"
-    obj_bytes = (pkg / "models" / "hexforge_kit.obj").read_bytes()
-    mtl_bytes = (pkg / "models" / "hexforge_kit.mtl").read_bytes()
-    # inside Unity the textures folder is capitalized — keep the .mtl relative path honest
-    unity_mtl = mtl_bytes.replace(b"../textures/", b"../Textures/")
-    unity_assets = [
-        UnityAsset(root, None, "folder"),
-        UnityAsset(f"{root}/Textures", None, "folder"),
-        UnityAsset(f"{root}/Models", None, "folder"),
-        UnityAsset(f"{root}/Materials", None, "folder"),
-        UnityAsset(f"{root}/Scripts", None, "folder"),
-    ]
-    for fname, data in tex_files.items():
-        unity_assets.append(UnityAsset(f"{root}/Textures/{fname}", data, "texture"))
-    unity_assets += [
-        UnityAsset(f"{root}/Models/hexforge_kit.obj", obj_bytes, "model"),
-        UnityAsset(f"{root}/Models/hexforge_kit.mtl", unity_mtl, "default"),
-        UnityAsset(f"{root}/Materials/HexforgeClean.mat",
-                   material_yaml(
-                       "HexforgeClean",
-                       basecolor_guid=asset_guid(f"{root}/Textures/kit_clean_basecolor.png"),
-                       normal_guid=asset_guid(f"{root}/Textures/kit_normal.png"),
-                       metallic_guid=asset_guid(f"{root}/Textures/kit_metallic.png")),
-                   "material"),
-        UnityAsset(f"{root}/Materials/HexforgeRust.mat",
-                   material_yaml(
-                       "HexforgeRust",
-                       basecolor_guid=asset_guid(f"{root}/Textures/kit_rust_basecolor.png"),
-                       normal_guid=asset_guid(f"{root}/Textures/kit_normal.png"),
-                       metallic_guid=asset_guid(f"{root}/Textures/kit_metallic.png")),
-                   "material"),
-        UnityAsset(f"{root}/Scripts/HexforgeThemeSwitcher.cs",
-                   unity_scripts.THEME_SWITCHER.encode("utf-8"), "mono"),
-        UnityAsset(f"{root}/Scripts/HexforgeGridSnap.cs",
-                   unity_scripts.GRID_SNAP.encode("utf-8"), "mono"),
-        UnityAsset(f"{root}/README.md", PACKAGE_README.encode("utf-8"), "default"),
-        UnityAsset(f"{root}/LICENSE.txt", PACKAGE_LICENSE.encode("utf-8"), "default"),
-    ]
-    up_path = product_dir / "source" / f"{slug}_unity_v{version}.unitypackage"
-    write_unitypackage(up_path, unity_assets)
+    # NOTE: the .unitypackage is assembled later by build_release.py,
+    # from the FINAL zip — so it always mirrors the shipped package
+    # byte-for-byte (models, textures, manifest, report included).
 
     summary = {
         "models": len(models),
@@ -232,7 +185,6 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
         "textures": len(tex_files),
         "tris": sum(m.tris for _, m in models),
         "glb_mb": round((pkg / "models" / "hexforge_kit.glb").stat().st_size / 1024**2, 1),
-        "unitypackage_mb": round(up_path.stat().st_size / 1024**2, 1),
     }
 
     # ── media renders ────────────────────────────────────────────────

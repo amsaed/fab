@@ -19,6 +19,7 @@ unity:
   render_pipelines: [Built-in]   # Standard-shader materials ship; URP/HDRP = one-click shader swap (README)
   has_package_dependencies: false
   platforms: [Windows, macOS, Linux]
+  built_by: gen3d          # build_release rebuilds it from the FINAL zip (zip == unity)
 
 artifacts:                 # naming enforced by fabqa B04
   complete_zip: hexforge_complete_v1001.zip
