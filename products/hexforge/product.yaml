@@ -1,0 +1,33 @@
+# HEXFORGE — Advanced Modular Sci-Fi Kit (3D)
+# Generated content: tools/gen3d — every claim below is counted from real files.
+type: 3d
+slug: hexforge
+title: "HEXFORGE - Advanced Modular Sci-Fi Kit"
+version: 1001
+seller: Dawsha
+fab_listing: ""            # set after first publish
+status: draft
+license: standard
+free: false
+price: 24.99
+
+ai_assisted: true          # disclosed per Fab AI policy — fabqa F05 enforces
+no_ai_training_tag: true
+
+artifacts:                 # naming enforced by fabqa B04 (no Unity yet → C-group skips)
+  complete_zip: hexforge_complete_v1001.zip
+
+# Every number that appears in the listing description lives HERE.
+claims:
+  pieces: 7                # modular structure pieces
+  props: 6                 # set dressing props
+  textures: 6              # PBR maps (2 themes × basecolor/roughness + normal + metallic)
+  themes: 2
+  qa_checks: 34
+
+themes:
+  - clean_hull
+  - rusted_industrial
+
+limits:
+  complete_zip_max_bytes: 6442450944   # 6 GB (Fab Additional Files limit)

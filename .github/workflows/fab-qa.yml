@@ -15,18 +15,29 @@ jobs:
           python-version: "3.11"
 
       - name: Install deps
-        run: pip install pytest pyyaml jsonschema
+        run: pip install pytest pyyaml jsonschema numpy
 
-      - name: Unit tests (rules + fixtures)
+      - name: Unit tests (rules + fixtures + gen3d e2e)
         run: pytest factory/qa/tests -q
 
       - name: Compile all factory code
         run: python -m compileall -q factory tools
 
+      - name: HEXFORGE end-to-end (generate → build → gate)
+        run: |
+          python -m tools.gen3d.generate --product products/hexforge
+          python tools/build_release.py --product products/hexforge
+          PYTHONPATH=factory/qa python -m fabqa --product-dir products/hexforge --quiet
+
       - name: Rule count guard (must stay in sync with docs)
         run: |
           PYTHONPATH=factory/qa python -c "
           from fabqa.checks import RULES
-          assert len(RULES) == 34, f'expected 34 rules, got {len(RULES)}'
-          print(f'{len(RULES)} rules registered OK')
+          groups = {}
+          for r in RULES:
+              groups[r.group] = groups.get(r.group, 0) + 1
+          core = sum(v for k, v in groups.items() if k != '3d')
+          assert core == 34, f'expected 34 core rules, got {core}'
+          assert groups.get('3d', 0) == 7, f\"expected 7 3D rules, got {groups.get('3d', 0)}\"
+          print(f'{len(RULES)} rules OK (34 core + 7 three-d):', groups)
           "

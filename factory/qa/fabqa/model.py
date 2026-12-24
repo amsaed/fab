@@ -31,6 +31,10 @@ class Rule:
     group: str
     source: str
     fn: Callable[["Context"], list[Issue]]
+    when: Callable[["Context"], bool] | None = None   # profile predicate (None = always)
+
+    def applies(self, ctx: "Context") -> bool:
+        return self.when is None or self.when(ctx)
 
 
 @dataclass
@@ -100,6 +104,7 @@ class Context:
 class RuleResult:
     rule: Rule
     issues: list[Issue] = field(default_factory=list)
+    skipped: bool = False
 
     @property
     def errors(self) -> list[Issue]:
@@ -111,6 +116,8 @@ class RuleResult:
 
     @property
     def status(self) -> str:
+        if self.skipped:
+            return "skip"
         if self.errors:
             return "fail"
         if self.warnings:
@@ -128,6 +135,14 @@ class Report:
         return len(self.results)
 
     @property
+    def skipped(self) -> int:
+        return sum(1 for r in self.results if r.status == "skip")
+
+    @property
+    def applicable(self) -> int:
+        return self.total - self.skipped
+
+    @property
     def failed(self) -> int:
         return sum(1 for r in self.results if r.status == "fail")
 
@@ -137,27 +152,30 @@ class Report:
 
     @property
     def passed(self) -> int:
-        return self.total - self.failed
+        return self.applicable - self.failed
 
     @property
     def ok(self) -> bool:
         return self.failed == 0
 
     def format_text(self) -> str:
-        icons = {"pass": "✅", "warn": "⚠️ ", "fail": "❌"}
+        icons = {"pass": "✅", "warn": "⚠️ ", "fail": "❌", "skip": "➖"}
         lines = [
             f"fabqa — {self.product_dir}",
             "─" * 72,
         ]
         for r in self.results:
-            lines.append(f"{icons[r.status]} {r.rule.id}  [{r.rule.group:<7}] {r.rule.title}")
+            lines.append(f"{icons[r.status]} {r.rule.id}  [{r.rule.group:<7}] {r.rule.title}"
+                         + ("  (not applicable to this profile)" if r.skipped else ""))
             for issue in r.issues:
                 mark = "!" if issue.severity is Severity.ERROR else "~"
                 lines.append(f"      {mark} {issue.message}")
         lines.append("─" * 72)
-        summary = f"FAB QA: {self.passed}/{self.total} checks passed"
+        summary = f"FAB QA: {self.passed}/{self.applicable} checks passed"
+        if self.skipped:
+            summary += f" ({self.skipped} skipped by profile)"
         if self.warned:
-            summary += f" ({self.warned} warning{'s' if self.warned > 1 else ''})"
+            summary += f", {self.warned} warning{'s' if self.warned > 1 else ''}"
         if self.failed:
             summary += f" — {self.failed} FAILED"
         lines.append(("✅ " if self.ok else "❌ ") + summary)
@@ -167,6 +185,8 @@ class Report:
         return {
             "product": str(self.product_dir),
             "total": self.total,
+            "applicable": self.applicable,
+            "skipped": self.skipped,
             "passed": self.passed,
             "failed": self.failed,
             "warnings": self.warned,

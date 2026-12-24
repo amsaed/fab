@@ -3,7 +3,7 @@ name = "fab-factory"
 version = "1.0.0"
 description = "Production system for Fab-ready product packages (MegaUI and friends)"
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6.0"]
+dependencies = ["pyyaml>=6.0", "numpy>=1.26"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

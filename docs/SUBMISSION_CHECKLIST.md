@@ -7,10 +7,10 @@
 
 ```bash
 PYTHONPATH=factory/qa .venv/bin/python -m fabqa --product-dir products/<slug>
-# → 34/34 checks passed  ✅
+# → 0 errors — 2D: 34/34 · 3D: 35/35 (Unity checks skip when unused)  ✅
 ```
 
-- [ ] `fabqa` = **34/34 passed**, zero errors.
+- [ ] `fabqa` = **zero errors** (all applicable checks green).
 - [ ] CI green on the release commit.
 
 ## 1. Package — الباكدج

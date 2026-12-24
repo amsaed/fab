@@ -40,6 +40,13 @@ def fail(msg: str) -> None:
     sys.exit(1)
 
 
+def _rel(path: Path) -> str:
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
 def validate_source(package_dir: Path) -> None:
     """Pre-zip validation so the package never fails A01–A09 by construction."""
     if not package_dir.is_dir():
@@ -81,7 +88,7 @@ def build_zip(package_dir: Path, zip_path: Path, slug: str, manifest: dict) -> N
                 zf.write(p, f"{slug}/{p.relative_to(package_dir).as_posix()}")
         zf.writestr(f"{slug}/manifest.json", json.dumps(manifest, indent=2))
     size_mb = zip_path.stat().st_size / 1024**2
-    print(f"✅ built {zip_path.relative_to(REPO_ROOT)}  ({size_mb:.1f} MB)")
+    print(f"✅ built {_rel(zip_path)}  ({size_mb:.1f} MB)")
 
 
 def inject_test_report(zip_path: Path, slug: str, text: str) -> None:
@@ -165,7 +172,7 @@ def main() -> int:
     report_path = product_dir / "dist" / "TEST-REPORT.md"
     report_path.write_text(report.format_text() + "\n", encoding="utf-8")
     print(report.format_text())
-    print(f"\n📄 {report_path.relative_to(REPO_ROOT)}")
+    print(f"\n📄 {_rel(report_path)}")
     if not report.ok:
         print("\n❌ gate failed — fix the errors above and rebuild.")
         return 1

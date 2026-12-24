@@ -123,6 +123,138 @@ def make_package_zip(path: Path, *, extra_files: dict[str, bytes] | None = None,
             zf.writestr(name, payload)
 
 
+def write_description_3d(path: Path, *, pieces: int = 48, props: int = 12,
+                         textures: int = 56, themes: int = 2, qa: int = 34,
+                         ai: bool = True) -> None:
+    ai_line = ("Created with AI assistance (flagged on Fab as required). "
+               "No-AI tag active." if ai else
+               "100% original parametric artwork, drawn entirely by hand.")
+    path.write_text(f"""HEXFORGE — ADVANCED MODULAR SCI-FI KIT
+
+QUICK FACTS
+
+- {pieces} modular pieces snap together on a 2 m grid
+- {props} props: crates, barrels, pipes, consoles, light strips, airlock
+- {textures} PBR textures (4K, power-of-two): basecolor, normal, roughness, metal, AO
+- {themes} complete themes: Clean Hull, Rusted Industrial
+- Formats: GLB + FBX + OBJ — imports anywhere
+- Automated QA: {qa}/{qa} passed
+
+{ai_line}
+
+Every number above is real; the screenshots are the actual files.
+""", encoding="utf-8")
+
+
+def make_glb_bytes(payload: int = 128) -> bytes:
+    total = 12 + payload
+    return b"glTF" + struct.pack("<II", 2, total) + b"\x00" * payload
+
+
+def make_fbx_bytes() -> bytes:
+    return b"Kaydara FBX Binary  \x00" + b"\x00" * 200
+
+
+def make_obj_bytes(extra: bytes = b"") -> bytes:
+    return (b"o panel_a\nv 0.0 0.0 0.0\nv 1.0 0.0 0.0\nv 1.0 2.0 0.0\n"
+            b"usemtl panel_a\ns off\nf 1 2 3\n") + extra
+
+
+@pytest.fixture
+def release3d(tmp_path: Path) -> Path:
+    """A clean, QA-passing 3D exchange product (no Unity)."""
+    slug = "hexforge"
+    version = 1001
+    product_dir = tmp_path / "products" / slug
+    (product_dir / "listing").mkdir(parents=True)
+    (product_dir / "media" / "gallery").mkdir(parents=True)
+    (product_dir / "dist").mkdir(parents=True)
+
+    claims3d = {"pieces": 48, "props": 12, "textures": 56, "themes": 2, "qa_checks": 34}
+    themes3d = ["clean_hull", "rusted_industrial"]
+    meta = {
+        "type": "3d",
+        "slug": slug,
+        "title": "HEXFORGE - Advanced Modular Sci-Fi Kit",
+        "version": version,
+        "seller": "Dawsha",
+        "status": "draft",
+        "license": "standard",
+        "free": False,
+        "price": 24.99,
+        "ai_assisted": True,
+        "artifacts": {"complete_zip": f"{slug}_complete_v{version}.zip"},
+        "claims": claims3d,
+        "themes": themes3d,
+        "limits": {},
+    }
+    (product_dir / "product.yaml").write_text(
+        yaml.safe_dump(meta, sort_keys=False), encoding="utf-8")
+
+    listing = {
+        "title": "HEXFORGE - Advanced Modular Sci-Fi Kit",
+        "description_file": "description.md",
+        "tags_file": "tags.txt",
+        "license": "standard",
+        "free": False,
+        "price": 24.99,
+        "formats": [{"type": "glb"}, {"type": "fbx"}, {"type": "obj"}],
+        "media": {
+            "thumbnail": "media/thumbnail.png",
+            "gallery_dir": "media/gallery",
+            "videos_dir": "media/videos",
+            "overview": "media/overview.png",
+        },
+    }
+    (product_dir / "listing" / "listing.yaml").write_text(
+        yaml.safe_dump(listing, sort_keys=False), encoding="utf-8")
+    (product_dir / "listing" / "tags.txt").write_text(
+        "\n".join(["Scifi", "Modular", "Environment", "Industrial", "Space",
+                   "Station", "Kit", "Props", "Stylized", "Realistic"]) + "\n",
+        encoding="utf-8")
+    write_description_3d(product_dir / "listing" / "description.md")
+
+    make_png(product_dir / "media" / "thumbnail.png")
+    make_png(product_dir / "media" / "gallery" / "render_hero.png", 2560, 1440)
+    make_png(product_dir / "media" / "overview.png")
+
+    # package contents: models + PBR textures (POT) + docs + manifest
+    files: dict[str, bytes] = {
+        f"{slug}/README.md": b"# HEXFORGE\nModular sci-fi kit.\n",
+        f"{slug}/LICENSE": b"Fab Standard License\n",
+        f"{slug}/TEST-REPORT.md": b"# TEST REPORT\nfabqa passed\n",
+        f"{slug}/manifest.json": json.dumps({
+            "product": slug,
+            "version": str(version),
+            "counts": claims3d,
+            "themes": themes3d,
+            "qa": {"suite": "fabqa", "passed": 34},
+        }).encode(),
+        f"{slug}/models/panel_a.glb": make_glb_bytes(),
+        f"{slug}/models/crate_a.fbx": make_fbx_bytes(),
+        f"{slug}/models/pipe_a.obj": make_obj_bytes(),
+        f"{slug}/textures/panel_a_basecolor.png": b"",   # replaced below
+        f"{slug}/textures/panel_a_normal.png": b"",
+        f"{slug}/textures/panel_a_roughness.png": b"",
+        f"{slug}/textures/panel_a_metallic.png": b"",
+    }
+    zpath = product_dir / "dist" / f"{slug}_complete_v{version}.zip"
+    zpath.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, payload in files.items():
+            if name.endswith(".png") and payload == b"":
+                continue  # write POT textures separately below
+            zf.writestr(name, payload)
+    # POT textures (2048×1024) written via header-crafted PNGs
+    tmp_tex = tmp_path / "tex"
+    for stem in ("basecolor", "normal", "roughness", "metallic"):
+        make_png(tmp_tex / f"{stem}.png", 2048, 1024)
+    with zipfile.ZipFile(zpath, "a", zipfile.ZIP_DEFLATED) as zf:
+        for stem in ("basecolor", "normal", "roughness", "metallic"):
+            zf.write(tmp_tex / f"{stem}.png", f"{slug}/textures/panel_a_{stem}.png")
+    return product_dir
+
+
 @pytest.fixture
 def release(tmp_path: Path) -> Path:
     """A complete, QA-clean product directory."""

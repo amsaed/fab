@@ -13,7 +13,8 @@ from fabqa.checks import RULES
 from fabqa.imageinfo import jpeg_size, png_size, probe
 from fabqa.runner import run
 
-from conftest import SLUG, VERSION, make_jpeg_bytes, make_png, write_description
+from conftest import (SLUG, VERSION, make_jpeg_bytes, make_obj_bytes, make_png,
+                      write_description)
 
 
 def result(report, rule_id: str):
@@ -40,18 +41,22 @@ def rewrite_zip(path: Path, *, mutate=None, add: dict[str, bytes] | None = None,
 
 # ── meta ─────────────────────────────────────────────────────────────
 
-def test_rule_count_is_34():
+def test_rule_counts():
     ids = [r.id for r in RULES]
-    assert len(RULES) == 34, f"expected 34 rules, got {len(RULES)}: {ids}"
-    assert len(set(ids)) == 34, "duplicate rule ids"
+    core = [r for r in RULES if r.group != "3d"]
+    three_d = [r for r in RULES if r.group == "3d"]
+    assert len(core) == 34, f"expected 34 core rules, got {len(core)}: {ids}"
+    assert len(three_d) == 7, f"expected 7 3D rules, got {len(three_d)}"
+    assert len(set(ids)) == len(RULES), "duplicate rule ids"
 
 
 def test_clean_release_passes_all_34(release: Path):
     report = run(release)
     failed = [(r.rule.id, [i.message for i in r.errors]) for r in report.results if r.errors]
     assert report.failed == 0, f"clean fixture should pass, failed: {failed}"
-    assert report.total == 34
+    assert report.applicable == 34
     assert report.passed == 34
+    assert report.skipped == 7, "G-group must be skipped for a 2D product"
 
 
 # ── A: archive ───────────────────────────────────────────────────────
@@ -303,4 +308,76 @@ def test_cli_json(release: Path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert rc == 0
     assert payload["ok"] is True
-    assert payload["total"] == 34
+    assert payload["applicable"] == 34
+    assert payload["skipped"] == 7
+
+
+# ── 3D profile (G rules) ─────────────────────────────────────────────
+
+def test_3d_clean_release_passes(release3d: Path):
+    report = run(release3d)
+    failed = [(r.rule.id, [i.message for i in r.errors]) for r in report.results if r.errors]
+    assert report.failed == 0, f"clean 3D fixture should pass, failed: {failed}"
+    assert report.skipped == 6, "C-group must be skipped when no Unity format ships"
+    assert report.applicable == 35          # 41 total − 6 skipped
+    g_status = {r.rule.id: r.status for r in report.results if r.rule.group == "3d"}
+    assert all(s == "pass" for s in g_status.values()), g_status
+
+
+def test_3d_g01_unknown_format(release3d: Path):
+    lp = release3d / "listing" / "listing.yaml"
+    listing = yaml.safe_load(lp.read_text())
+    listing["formats"].append({"type": "magic_format"})
+    lp.write_text(yaml.safe_dump(listing, sort_keys=False))
+    report = run(release3d)
+    assert result(report, "G01").status == "fail"
+
+
+def test_3d_g02_bad_texture_name(release3d: Path):
+    zpath = release3d / "dist" / "hexforge_complete_v1001.zip"
+    rewrite_zip(zpath, add={"hexforge/textures/random_noise.png": b"\x89PNG"})
+    report = run(release3d)
+    assert result(report, "G02").status == "fail"
+
+
+def test_3d_g03_non_power_of_two(release3d: Path):
+    zpath = release3d / "dist" / "hexforge_complete_v1001.zip"
+    tmp = release3d / ".." / "pot.png"
+    make_png(Path(tmp).resolve(), 1000, 500)
+    rewrite_zip(zpath, add={"hexforge/textures/panel_b_roughness.png": Path(tmp).resolve().read_bytes()})
+    report = run(release3d)
+    assert result(report, "G03").status == "fail"
+
+
+def test_3d_g04_missing_overview(release3d: Path):
+    (release3d / "media" / "overview.png").unlink()
+    report = run(release3d)
+    assert result(report, "G04").status == "fail"
+
+
+def test_3d_g05_absolute_path_reference(release3d: Path):
+    zpath = release3d / "dist" / "hexforge_complete_v1001.zip"
+    rewrite_zip(zpath, add={"hexforge/models/decal_a.obj":
+                            make_obj_bytes(extra=b"map_Kd C:\\Users\\me\\tex.png\n")})
+    report = run(release3d)
+    assert result(report, "G05").status == "fail"
+
+
+def test_3d_g06_corrupt_glb(release3d: Path):
+    zpath = release3d / "dist" / "hexforge_complete_v1001.zip"
+    rewrite_zip(zpath, add={"hexforge/models/broken.glb": b"XXXX" + b"\x00" * 20})
+    report = run(release3d)
+    assert result(report, "G06").status == "fail"
+
+
+def test_3d_g07_declared_fbx_missing(release3d: Path):
+    zpath = release3d / "dist" / "hexforge_complete_v1001.zip"
+    rewrite_zip(zpath, remove=("hexforge/models/crate_a.fbx",))
+    report = run(release3d)
+    assert result(report, "G07").status == "fail"
+
+
+def test_2d_product_skips_3d_rules(release: Path):
+    report = run(release)
+    g = [r for r in report.results if r.rule.group == "3d"]
+    assert len(g) == 7 and all(r.status == "skip" for r in g)

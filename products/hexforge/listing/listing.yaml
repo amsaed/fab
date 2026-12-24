@@ -1,0 +1,13 @@
+title: "HEXFORGE - Advanced Modular Sci-Fi Kit"
+description_file: description.md
+tags_file: tags.txt
+license: standard
+free: false
+price: 24.99
+formats:
+  - type: glb
+  - type: obj
+media:
+  thumbnail: media/thumbnail.png
+  gallery_dir: media/gallery
+  overview: media/overview.png

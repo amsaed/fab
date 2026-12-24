@@ -69,7 +69,7 @@ PYTHONPATH=factory/qa .venv/bin/python -m fabqa --product-dir products/<slug>
 
 ## Rules of the factory — قواعده
 
-1. ❌ Never upload without `34/34`.
+1. ❌ Never upload with a single fabqa error (2D: 34/34 · 3D: 35/35).
 2. ❌ Never hand-edit `manifest.json` — the build regenerates it.
 3. ❌ Never put binaries in git (`dist/`, `source/`, `*.zip`, `*.unitypackage`).
 4. ✅ Every number in the listing is generated from the manifest.

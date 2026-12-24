@@ -30,6 +30,9 @@ def run(product_dir: Path | str) -> Report:
     ctx = load_context(product_dir)
     results: list[RuleResult] = []
     for rule in RULES:
+        if not rule.applies(ctx):
+            results.append(RuleResult(rule=rule, skipped=True))
+            continue
         try:
             issues = rule.fn(ctx)
         except Exception as exc:  # noqa: BLE001 — a crashing rule is a finding
