@@ -1,0 +1,49 @@
+# ════════════════════════════════════════════════════════════════════
+# MegaUI — product manifest (live Fab baseline)
+# المصدر: listing الحي على fab.com — كل رقم هنا مطابق للصف الفعلية
+# ════════════════════════════════════════════════════════════════════
+slug: megaui
+title: "MegaUI - Game UI Design System"
+version: 1002
+seller: Dawsha
+fab_listing: "https://www.fab.com/listings/02785c14-223f-4e20-9bcb-9728a47a588d"
+status: live
+license: standard          # Standard license — tiers: Personal / Professional
+free: false
+price: 5.99               # "From $5.99" shown on the live listing — verify in portal
+
+ai_assisted: true          # disclosed on the listing per Fab AI policy
+no_ai_training_tag: true   # listing carries the No-AI tag
+
+unity:
+  min_version: "2023.x"            # ← what the Fab format table shows
+  description_min_version: "2021.3" # ← what the description claims (MISMATCH → KNOWN_ISSUES.md)
+  render_pipelines: [Built-in, URP, HDRP]
+  has_package_dependencies: false
+  platforms: [Windows, macOS, Linux]
+
+artifacts:
+  unitypackage: megaui_unity_v1002.unitypackage   # 75.98 MB on Fab
+  complete_zip: megaui_complete_v100.zip           # 77 MB (Drive) — version skew → KNOWN_ISSUES.md
+
+# Every number here MUST equal manifest.json counts AND the numbers
+# printed in listing/description.md — enforced by fabqa E01–E04.
+claims:
+  components: 2672
+  designs: 668
+  screens: 84
+  screen_layouts: 21
+  icons: 244
+  themes: 4
+  unity_scripts: 5
+  qa_checks: 34
+
+themes:
+  - dark_fantasy
+  - sci_fi_neon
+  - clean_royal
+  - pixel_retro
+
+limits:                     # fabqa byte limits (defaults come from Fab docs)
+  complete_zip_max_bytes: 6442450944     # 6 GB (Additional Files limit)
+  unitypackage_max_bytes: 6442450944     # 6 GB (Unity Asset Store parity)
