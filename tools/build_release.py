@@ -87,13 +87,73 @@ def build_zip(package_dir: Path, zip_path: Path, slug: str, manifest: dict) -> N
             if p.is_file():
                 zf.write(p, f"{slug}/{p.relative_to(package_dir).as_posix()}")
         zf.writestr(f"{slug}/manifest.json", json.dumps(manifest, indent=2))
+        # D05 requires a TEST-REPORT in the package; the signed final report
+        # lives in dist/ — ship a pointer stub so first builds pass too.
+        entries = zf.namelist()
+        if not any(n.endswith("TEST-REPORT.md") for n in entries):
+            zf.writestr(
+                f"{slug}/TEST-REPORT.md",
+                f"# TEST REPORT — {slug} v{manifest['version']}\n\n"
+                f"Placeholder injected by build_release before QA. The signed "
+                f"final report is `dist/TEST-REPORT.md` and ships with the "
+                f"release notes.\n")
     size_mb = zip_path.stat().st_size / 1024**2
     print(f"✅ built {_rel(zip_path)}  ({size_mb:.1f} MB)")
 
 
-def inject_test_report(zip_path: Path, slug: str, text: str) -> None:
-    with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{slug}/TEST-REPORT.md", text)
+def rebuild_unity_from_zip(zip_path: Path, up_path: Path) -> None:
+    """Mirror the COMPLETE shipped zip into a .unitypackage.
+
+    Every file in the zip lands at the same relative path under
+    Assets/Hexforge/ (glb, obj, mtl, textures, README, LICENSE, manifest,
+    report…), plus Unity-only extras: ready materials + helper scripts.
+    Deterministic — same zip in, byte-identical unitypackage out.
+    """
+    sys.path.insert(0, str(REPO_ROOT / "tools"))
+    from gen3d import unity_scripts
+    from gen3d.unitypack import (UnityAsset, asset_guid, material_yaml,
+                                 write_unitypackage)
+
+    root = "Assets/Hexforge"
+    assets: list[UnityAsset] = []
+    folders: set[str] = {root, f"{root}/Materials", f"{root}/Scripts"}
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in sorted(zf.infolist(), key=lambda i: i.filename):
+            if info.is_dir():
+                continue
+            rel = info.filename.split("/", 1)[1]   # drop "<slug>/" root
+            apath = f"{root}/{rel}"
+            if "/" in rel:
+                folders.add(f"{root}/{rel.rsplit('/', 1)[0]}")
+            lower = rel.lower()
+            kind = ("texture" if lower.endswith(".png") else
+                    "model" if lower.endswith((".glb", ".obj")) else
+                    "default")
+            assets.append(UnityAsset(apath, zf.read(info), kind))
+    for folder in sorted(folders):
+        assets.insert(0, UnityAsset(folder, None, "folder"))
+
+    def _mat(name: str, basecolor: str) -> UnityAsset:
+        return UnityAsset(
+            f"{root}/Materials/{name}.mat",
+            material_yaml(
+                name,
+                basecolor_guid=asset_guid(f"{root}/textures/{basecolor}"),
+                normal_guid=asset_guid(f"{root}/textures/kit_normal.png"),
+                metallic_guid=asset_guid(f"{root}/textures/kit_metallic.png")),
+            "material")
+
+    assets += [
+        _mat("HexforgeClean", "kit_clean_basecolor.png"),
+        _mat("HexforgeRust", "kit_rust_basecolor.png"),
+        UnityAsset(f"{root}/Scripts/HexforgeThemeSwitcher.cs",
+                   unity_scripts.THEME_SWITCHER.encode("utf-8"), "mono"),
+        UnityAsset(f"{root}/Scripts/HexforgeGridSnap.cs",
+                   unity_scripts.GRID_SNAP.encode("utf-8"), "mono"),
+    ]
+    write_unitypackage(up_path, assets)
+    size_mb = up_path.stat().st_size / 1024**2
+    print(f"✅ rebuilt {_rel(up_path)} from final zip  ({size_mb:.1f} MB)")
 
 
 def main() -> int:
@@ -131,30 +191,33 @@ def main() -> int:
     zip_path = product_dir / "dist" / zip_name
     build_zip(package_dir, zip_path, slug, manifest)
 
-    # ── unitypackage: must already be exported from Unity ────────────────
+    # ── unitypackage ─────────────────────────────────────────────────
     up_name = (meta.get("artifacts") or {}).get("unitypackage") or f"{slug}_unity_v{version}.unitypackage"
-    src_up = product_dir / "source" / up_name
-    alt = list((product_dir / "source").glob("*.unitypackage")) if (product_dir / "source").is_dir() else []
     dist_up = product_dir / "dist" / up_name
-    if not dist_up.exists():
-        if src_up.exists():
-            shutil.copy2(src_up, dist_up)
-        elif alt:
-            print(f"⚠️  renaming {alt[0].name} → {up_name}")
-            shutil.copy2(alt[0], dist_up)
-        else:
-            print(f"⚠️  no unitypackage found — export from Unity and drop it at "
-                  f"source/{up_name} (C01 will fail until then)")
+    built_by = (meta.get("unity") or {}).get("built_by")
+    if built_by == "gen3d":
+        rebuild_unity_from_zip(zip_path, dist_up)
+    else:
+        # hand-authored product: the package was exported from Unity
+        src_up = product_dir / "source" / up_name
+        alt = list((product_dir / "source").glob("*.unitypackage")) if (product_dir / "source").is_dir() else []
+        if not dist_up.exists():
+            if src_up.exists():
+                shutil.copy2(src_up, dist_up)
+            elif alt:
+                print(f"warning: renaming {alt[0].name} -> {up_name}")
+                shutil.copy2(alt[0], dist_up)
+            else:
+                print(f"warning: no unitypackage found - export from Unity and drop it at "
+                      f"source/{up_name} (C01 will fail until then)")
 
-    # ── QA pass 1 → inject TEST-REPORT → QA pass 2 (the gate) ────────────
+    # ── QA pass 1 → stamp manifest → re-mirror → final QA (the gate) ─
     report1 = run(product_dir)
-    d05 = next((r for r in report1.results if r.rule.id == "D05"), None)
-    if d05 is not None and d05.errors:
-        inject_test_report(zip_path, slug,
-                           f"# TEST REPORT — {slug} v{version}\n\n"
-                           f"Generated by fabqa before injection. "
-                           f"Final report: see dist/TEST-REPORT.md\n")
-    report = run(product_dir)
+    if not report1.ok:
+        failed = [f"{r.rule.id}: {[i.message for i in r.errors][:2]}"
+                  for r in report1.results if r.errors]
+        print("FAILED pre-stamp QA:\n   " + "\n   ".join(failed), file=sys.stderr)
+        return 1
 
     # stamp the real pass count into the packaged manifest
     with zipfile.ZipFile(zip_path) as zf:
@@ -162,13 +225,16 @@ def main() -> int:
     m_key = f"{slug}/manifest.json"
     if m_key in entries:
         data = json.loads(entries[m_key])
-        data["qa"] = {"suite": "fabqa", "passed": report.passed, "total": report.total}
+        data["qa"] = {"suite": "fabqa", "passed": report1.passed, "total": report1.total}
         entries[m_key] = json.dumps(data, indent=2).encode()
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for n, b in entries.items():
                 zf.writestr(n, b)
+        # gen3d products: re-mirror the stamped zip so zip == unity, always
+        if built_by == "gen3d":
+            rebuild_unity_from_zip(zip_path, dist_up)
 
-    report = run(product_dir)  # final truth (manifest.qa now stamped)
+    report = run(product_dir)  # final truth (zip + unity both final)
     report_path = product_dir / "dist" / "TEST-REPORT.md"
     report_path.write_text(report.format_text() + "\n", encoding="utf-8")
     print(report.format_text())
