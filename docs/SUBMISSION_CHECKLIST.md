@@ -7,7 +7,7 @@
 
 ```bash
 PYTHONPATH=factory/qa .venv/bin/python -m fabqa --product-dir products/<slug>
-# → 0 errors — 2D: 34/34 · 3D: 35/35 (Unity checks skip when unused)  ✅
+# → 0 errors — 2D: 34/34 · 3D: 35/35 · 3D+Unity: 41/41  ✅
 ```
 
 - [ ] `fabqa` = **zero errors** (all applicable checks green).

@@ -5,6 +5,7 @@ license: standard
 free: false
 price: 24.99
 formats:
+  - type: unity
   - type: glb
   - type: obj
 media:

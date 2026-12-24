@@ -23,24 +23,31 @@ from tools.gen3d.objio import write_mtl, write_obj         # noqa: E402
 from tools.gen3d.pngio import write_png                    # noqa: E402
 from tools.gen3d.raster import Placed, render              # noqa: E402
 from tools.gen3d.textures import generate_texture_set      # noqa: E402
+from tools.gen3d.unitypack import (UnityAsset, asset_guid,  # noqa: E402
+                                   material_yaml, write_unitypackage)
+from tools.gen3d import unity_scripts                      # noqa: E402
+
+import yaml  # noqa: E402
 
 PACKAGE_README = """# HEXFORGE — Advanced Modular Sci-Fi Kit
 
-13 grid-snapped models (2 m module) + 6 PBR texture maps + 2 themes.
+20 grid-snapped models (2 m module) + 6 PBR texture maps + 2 themes.
 
 ## Contents
-- `models/hexforge_kit.glb`  — glTF 2.0 binary, all 13 models, textures embedded
-- `models/hexforge_kit.obj`  — Wavefront OBJ, all 13 objects
+- `models/hexforge_kit.glb`  — glTF 2.0 binary, all 20 models, textures embedded
+- `models/hexforge_kit.obj`  — Wavefront OBJ, all 20 objects
 - `models/hexforge_kit.mtl`  — material with relative texture paths
 - `textures/`                — PBR maps (basecolor ×2 themes, normal, roughness ×2, metallic)
 - `manifest.json`            — machine-readable counts (source of truth for the listing)
 - `TEST-REPORT.md`           — fabqa results for this exact package
 
 ## Quick start
-1. Drag `hexforge_kit.glb` into Blender / Unity / Unreal / Godot.
-2. OBJ users: keep `models/` and `textures/` folders together (the .mtl
+1. **Unity**: import `hexforge_unity_vNNNN.unitypackage` (separate download),
+   drag `hexforge_kit.obj` into your scene, assign `Materials/HexforgeClean`.
+2. **Blender / Unreal / Godot / web**: drag `hexforge_kit.glb` in.
+3. **OBJ users**: keep `models/` and `textures/` folders together (the .mtl
    references `../textures/`).
-3. Swap theme by switching basecolor/roughness to the `kit_rust_*` maps.
+4. Swap theme by switching basecolor/roughness to the `kit_rust_*` maps.
 
 ## Grid
 Every piece snaps on a 2 m grid: walls 2×2.4 m, floors/ceilings 2×2 m.
@@ -72,19 +79,29 @@ def _grid_placements(models, pieces, props):
     accent = (0.35, 0.72, 0.88)
     door_col = (0.55, 0.58, 0.63)
 
-    piece_y = {"floor_tile": 0.06, "ceiling_tile": 0.05}
+    spacing = 2.4
+    n_p = len(pieces)
+    piece_y = {"floor_tile": 0.06, "ceiling_tile": 0.05, "floor_grate": 0.05,
+               "stairs": 0.3, "railing": 0.5}
+    floor_names = {"floor_tile", "ceiling_tile", "floor_grate"}
     for i, (name, mesh) in enumerate(pieces):
         y = piece_y.get(name, 1.2)
-        col = floor_col if name in ("floor_tile", "ceiling_tile") else steel
-        placed.append(Placed(name, mesh, col, translate=((i - 3) * 2.7, y, 0.0)))
+        col = floor_col if name in floor_names else steel
+        placed.append(Placed(name, mesh, col,
+                             translate=((i - (n_p - 1) / 2) * spacing, y, 0.0)))
 
+    n_r = len(props)
     prop_y = {"crate": 0.45, "barrel": 0.475, "pipe_straight": 0.12,
-              "console": 0.52, "light_strip": 0.05, "airlock_door": 1.15}
+              "console": 0.52, "light_strip": 0.05, "airlock_door": 1.15,
+              "pipe_elbow": 0.12, "vent_grille": 0.45, "rack_server": 0.95,
+              "ladder": 1.0}
     prop_col_map = {"light_strip": accent, "console": (0.5, 0.55, 0.6),
-                    "airlock_door": door_col}
+                    "airlock_door": door_col, "rack_server": (0.42, 0.46, 0.52),
+                    "vent_grille": (0.5, 0.54, 0.58)}
     for j, (name, mesh) in enumerate(props):
         placed.append(Placed(name, mesh, prop_col_map.get(name, prop_col),
-                             translate=((j - 2.5) * 2.7, prop_y.get(name, 0.5), 3.8)))
+                             translate=((j - (n_r - 1) / 2) * spacing,
+                                        prop_y.get(name, 0.5), 3.8)))
     return placed
 
 
@@ -124,8 +141,12 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
     (pkg / "models").mkdir(parents=True, exist_ok=True)
     (pkg / "textures").mkdir(parents=True, exist_ok=True)
 
-    models = build_kit()
-    pieces, props = models[:7], models[7:]
+    meta = yaml.safe_load((product_dir / "product.yaml").read_text(encoding="utf-8"))
+    slug = str(meta["slug"])
+    version = int(meta["version"])
+
+    pieces, props = build_kit()
+    models = pieces + props
     models_by_name = dict(models)
 
     # ── textures ─────────────────────────────────────────────────────
@@ -162,6 +183,48 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
     (pkg / "README.md").write_text(PACKAGE_README, encoding="utf-8")
     (pkg / "LICENSE").write_text(PACKAGE_LICENSE, encoding="utf-8")
 
+    # ── unitypackage (Unity-native import path) ──────────────────────
+    root = "Assets/Hexforge"
+    obj_bytes = (pkg / "models" / "hexforge_kit.obj").read_bytes()
+    mtl_bytes = (pkg / "models" / "hexforge_kit.mtl").read_bytes()
+    # inside Unity the textures folder is capitalized — keep the .mtl relative path honest
+    unity_mtl = mtl_bytes.replace(b"../textures/", b"../Textures/")
+    unity_assets = [
+        UnityAsset(root, None, "folder"),
+        UnityAsset(f"{root}/Textures", None, "folder"),
+        UnityAsset(f"{root}/Models", None, "folder"),
+        UnityAsset(f"{root}/Materials", None, "folder"),
+        UnityAsset(f"{root}/Scripts", None, "folder"),
+    ]
+    for fname, data in tex_files.items():
+        unity_assets.append(UnityAsset(f"{root}/Textures/{fname}", data, "texture"))
+    unity_assets += [
+        UnityAsset(f"{root}/Models/hexforge_kit.obj", obj_bytes, "model"),
+        UnityAsset(f"{root}/Models/hexforge_kit.mtl", unity_mtl, "default"),
+        UnityAsset(f"{root}/Materials/HexforgeClean.mat",
+                   material_yaml(
+                       "HexforgeClean",
+                       basecolor_guid=asset_guid(f"{root}/Textures/kit_clean_basecolor.png"),
+                       normal_guid=asset_guid(f"{root}/Textures/kit_normal.png"),
+                       metallic_guid=asset_guid(f"{root}/Textures/kit_metallic.png")),
+                   "material"),
+        UnityAsset(f"{root}/Materials/HexforgeRust.mat",
+                   material_yaml(
+                       "HexforgeRust",
+                       basecolor_guid=asset_guid(f"{root}/Textures/kit_rust_basecolor.png"),
+                       normal_guid=asset_guid(f"{root}/Textures/kit_normal.png"),
+                       metallic_guid=asset_guid(f"{root}/Textures/kit_metallic.png")),
+                   "material"),
+        UnityAsset(f"{root}/Scripts/HexforgeThemeSwitcher.cs",
+                   unity_scripts.THEME_SWITCHER.encode("utf-8"), "mono"),
+        UnityAsset(f"{root}/Scripts/HexforgeGridSnap.cs",
+                   unity_scripts.GRID_SNAP.encode("utf-8"), "mono"),
+        UnityAsset(f"{root}/README.md", PACKAGE_README.encode("utf-8"), "default"),
+        UnityAsset(f"{root}/LICENSE.txt", PACKAGE_LICENSE.encode("utf-8"), "default"),
+    ]
+    up_path = product_dir / "source" / f"{slug}_unity_v{version}.unitypackage"
+    write_unitypackage(up_path, unity_assets)
+
     summary = {
         "models": len(models),
         "pieces": len(pieces),
@@ -169,6 +232,7 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
         "textures": len(tex_files),
         "tris": sum(m.tris for _, m in models),
         "glb_mb": round((pkg / "models" / "hexforge_kit.glb").stat().st_size / 1024**2, 1),
+        "unitypackage_mb": round(up_path.stat().st_size / 1024**2, 1),
     }
 
     # ── media renders ────────────────────────────────────────────────
@@ -178,8 +242,8 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
         (media / "gallery").mkdir(parents=True, exist_ok=True)
 
         grid = _grid_placements(models, pieces, props)
-        overview = render(grid, w, h, camera=(1.0, 7.2, 18.0), target=(0.0, 1.0, 1.8),
-                          fov_deg=35.0)
+        overview = render(grid, w, h, camera=(1.0, 9.0, 25.5), target=(0.0, 1.0, 1.8),
+                          fov_deg=36.0)
         write_png(media / "overview.png", overview)
         write_png(media / "gallery" / "render_hero.png", overview)
 
