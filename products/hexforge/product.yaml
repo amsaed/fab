@@ -14,16 +14,23 @@ price: 24.99
 ai_assisted: true          # disclosed per Fab AI policy — fabqa F05 enforces
 no_ai_training_tag: true
 
-artifacts:                 # naming enforced by fabqa B04 (no Unity yet → C-group skips)
+unity:
+  min_version: "2022.3"    # single truth — the description must match (fabqa C05)
+  render_pipelines: [Built-in]   # Standard-shader materials ship; URP/HDRP = one-click shader swap (README)
+  has_package_dependencies: false
+  platforms: [Windows, macOS, Linux]
+
+artifacts:                 # naming enforced by fabqa B04
   complete_zip: hexforge_complete_v1001.zip
+  unitypackage: hexforge_unity_v1001.unitypackage
 
 # Every number that appears in the listing description lives HERE.
 claims:
-  pieces: 7                # modular structure pieces
-  props: 6                 # set dressing props
+  pieces: 10               # modular structure pieces
+  props: 10                # set dressing props
   textures: 6              # PBR maps (2 themes × basecolor/roughness + normal + metallic)
   themes: 2
-  qa_checks: 34
+  qa_checks: 41            # all rules applicable to this profile (3D + Unity)
 
 themes:
   - clean_hull
@@ -31,3 +38,4 @@ themes:
 
 limits:
   complete_zip_max_bytes: 6442450944   # 6 GB (Fab Additional Files limit)
+  unitypackage_max_bytes: 6442450944   # 6 GB (Unity Asset Store parity)

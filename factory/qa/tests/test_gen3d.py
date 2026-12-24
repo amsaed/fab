@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -50,13 +51,14 @@ def test_mesh_primitives():
 
 def test_kit_content_matches_claims():
     """The kit's real model count must equal product.yaml claims (E02 honesty)."""
-    models = build_kit()
+    pieces, props = build_kit()
     meta = yaml.safe_load((REPO_ROOT / "products" / "hexforge" / "product.yaml")
                           .read_text(encoding="utf-8"))
-    assert len(models) == meta["claims"]["pieces"] + meta["claims"]["props"]
-    assert len(models[:7]) == meta["claims"]["pieces"]
-    assert len(models[7:]) == meta["claims"]["props"]
-    assert all(name.isascii() and name.replace("_", "").isalnum() for name, _ in models)
+    assert len(pieces) == meta["claims"]["pieces"]
+    assert len(props) == meta["claims"]["props"]
+    names = [n for n, _ in pieces + props]
+    assert len(names) == len(set(names)), "duplicate model names"
+    assert all(n.isascii() and n.replace("_", "").isalnum() for n in names)
 
 
 def test_glb_structure():
@@ -124,8 +126,11 @@ def test_e2e_generate_build_qa(tmp_path: Path):
         (product_dir / rel).write_text((src / rel).read_text(encoding="utf-8"),
                                        encoding="utf-8")
 
+    claims = yaml.safe_load((product_dir / "product.yaml").read_text())["claims"]
     summary = generate(product_dir)
-    assert summary["models"] == 13 and summary["textures"] == 6
+    assert summary["models"] == claims["pieces"] + claims["props"]
+    assert summary["textures"] == claims["textures"]
+    assert (product_dir / "source" / "hexforge_unity_v1001.unitypackage").exists()
 
     build = subprocess.run(
         [sys.executable, str(REPO_ROOT / "tools" / "build_release.py"),
@@ -137,5 +142,37 @@ def test_e2e_generate_build_qa(tmp_path: Path):
     failed = [(r.rule.id, [i.message for i in r.errors])
               for r in report.results if r.errors]
     assert report.failed == 0, f"QA gate failed: {failed}"
-    assert report.applicable == 35 and report.skipped == 6
-    assert "35/35" in report.format_text()
+    # 3D + Unity profile: every rule applies — nothing skipped
+    assert report.applicable == 41 and report.skipped == 0
+    assert "41/41" in report.format_text()
+
+
+def test_unitypackage_structure(tmp_path: Path):
+    """The .unitypackage must be exactly what Unity's importer expects."""
+    import tarfile
+
+    from tools.gen3d.unitypack import UnityAsset, write_unitypackage
+
+    up = tmp_path / "demo.unitypackage"
+    assets = [
+        UnityAsset("Assets/Demo", None, "folder"),
+        UnityAsset("Assets/Demo/icon.png", b"\x89PNG fake", "texture"),
+        UnityAsset("Assets/Demo/Script.cs", b"class C {}", "mono"),
+    ]
+    write_unitypackage(up, assets)
+    write_unitypackage(tmp_path / "demo2.unitypackage", assets)
+    assert up.read_bytes() == (tmp_path / "demo2.unitypackage").read_bytes(), \
+        "unitypackage builds must be deterministic"
+
+    with tarfile.open(up, "r:gz") as tf:
+        names = tf.getmembers()
+        tops = {m.name.split("/")[0] for m in names}
+        assert len(tops) == 3
+        for top in tops:
+            assert re.fullmatch(r"[0-9a-f]{32}", top), top
+            entry = f"{top}/pathname"
+            assert any(m.name == entry for m in names), f"missing {entry}"
+            path = tf.extractfile(entry).read().decode()
+            assert path.startswith("Assets/") and path.isascii()
+            meta = tf.extractfile(f"{top}/asset.meta").read().decode()
+            assert f"guid: {top}" in meta, "meta guid must equal folder name"
