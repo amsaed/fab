@@ -74,3 +74,13 @@ PYTHONPATH=factory/qa .venv/bin/python -m fabqa --product-dir products/<slug>
 3. ❌ Never put binaries in git (`dist/`, `source/`, `*.zip`, `*.unitypackage`).
 4. ✅ Every number in the listing is generated from the manifest.
 5. ✅ Every rejection reason becomes a checklist item or a QA rule.
+
+## Download mirror (`releases/<tag>/`)
+
+Some environments (CI sandboxes) cannot reach `uploads.github.com`, so
+release **assets** may fail to upload. The canonical download mirror is
+therefore committed to the repo: `releases/<git-tag>/<artifact>` — the
+only place where `*.zip` / `*.unitypackage` are not gitignored
+(`.gitignore` negation). Download links point at:
+
+    https://github.com/<owner>/<repo>/raw/<tag-or-branch>/releases/<tag>/<file>

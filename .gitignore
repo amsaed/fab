@@ -5,6 +5,10 @@ products/*/source/
 *.unitypackage
 *.7z
 *.rar
+# …except the release download mirror under releases/<tag>/ — the files
+# users fetch from GitHub (Fab upload + Unity package).
+!releases/**/*.zip
+!releases/**/*.unitypackage
 
 # ── Media originals (processed copies live in listing/media) ─────────
 products/*/media/raw/
