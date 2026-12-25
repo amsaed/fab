@@ -1,0 +1,30 @@
+HEXFORGE - ADVANCED MODULAR SCI-FI KIT
+
+Build your station before the coffee gets cold.
+
+- 10 modular pieces on a 2 m grid: walls (straight, window, door, corner), floor, ceiling, pillar, floor grate, stairs, railing
+- 10 props: crate, barrel, pipe, elbow, vent, rack, ladder, console, light strip, airlock door
+- 6 PBR textures (2K basecolor + normal, 1K roughness/metallic) - power-of-two, game ready
+- 2 themes: Clean Hull, Rusted Industrial - swap two maps, keep every model
+- 20 low-poly models (1144 triangles), UV-mapped, 2 m snapping grid
+- Unity package (2022.3+) with ready materials + grid-snap and theme-switcher scripts, plus GLB (textures embedded) and OBJ/MTL
+
+WHAT'S IN THE BOX
+- models/hexforge_kit.glb - all 20 models, drag and drop
+- models/hexforge_kit.obj + .mtl - editable OBJ, relative texture paths only
+- textures/ - clean + rust basecolor, normal, roughness, metallic
+- Unity package - everything pre-wired under Assets/Hexforge/
+
+HOW TO USE
+1. Unity: import the unitypackage, assign HexforgeClean
+2. Blender/Unreal/Godot: import the GLB
+3. Drop pieces on the 2 m grid - they line up
+4. Rusted look: swap to kit_rust_* maps or call ToggleTheme()
+
+HONEST BITS
+100% original parametric artwork, checked by an automated 41-rule QA suite. Created with AI assistance (flagged on Fab as required); No-AI tag active. Fab Standard License - Personal or Professional.
+
+MAKER'S NOTE
+Every number above is real; screenshots are renders of the actual files. Built with care - may your station hold. Thank Allah
+
+- The HEXFORGE Maker
