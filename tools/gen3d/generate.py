@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import math
 import time
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from tools.gen3d.kit import build_kit                      # noqa: E402
 from tools.gen3d.gltf import write_glb                     # noqa: E402
 from tools.gen3d.objio import write_mtl, write_obj         # noqa: E402
 from tools.gen3d.pngio import write_png                    # noqa: E402
-from tools.gen3d.raster import Placed, render              # noqa: E402
+from tools.gen3d.raster import Placed, overlay_text, render  # noqa: E402
 from tools.gen3d.textures import generate_texture_set      # noqa: E402
 
 PACKAGE_README = """# HEXFORGE — Advanced Modular Sci-Fi Kit
@@ -100,31 +101,61 @@ def _grid_placements(models, pieces, props):
     return placed
 
 
-def _hero_placements(models_by_name):
-    steel = (0.62, 0.66, 0.72)
-    prop_col = (0.60, 0.53, 0.44)
-    accent = (0.35, 0.72, 0.88)
-    return [
-        Placed("wall_straight", models_by_name["wall_straight"], steel,
-               translate=(-1.6, 1.2, -0.6)),
-        Placed("crate", models_by_name["crate"], prop_col, translate=(1.4, 0.45, 0.8)),
-        Placed("barrel", models_by_name["barrel"], prop_col, translate=(2.5, 0.475, 0.2)),
-        Placed("console", models_by_name["console"], accent, translate=(0.4, 0.52, 1.4)),
-    ]
+def _room_scene(theme: str = "clean") -> list[Placed]:
+    """A small built scene: floor, walls, door, glowing strip, props —
+    this is what the buyer sees they can BUILD."""
+    if theme == "rust":
+        steel = (0.60, 0.47, 0.37)
+        floor_c = (0.45, 0.38, 0.33)
+        door_c = (0.56, 0.45, 0.37)
+        prop_c = (0.58, 0.47, 0.36)
+        accent = (1.00, 0.70, 0.30)
+        rack_c = (0.53, 0.43, 0.36)
+        console_c = (0.55, 0.46, 0.38)
+        title_col = (255, 196, 130)
+    else:
+        steel = (0.62, 0.66, 0.73)
+        floor_c = (0.46, 0.50, 0.55)
+        door_c = (0.56, 0.60, 0.65)
+        prop_c = (0.60, 0.52, 0.42)
+        accent = (0.35, 0.80, 0.98)
+        rack_c = (0.42, 0.46, 0.53)
+        console_c = (0.50, 0.56, 0.62)
+        title_col = (255, 214, 92)
 
-
-def _theme_placements(models_by_name):
-    rust = (0.72, 0.44, 0.26)
-    dark = (0.36, 0.30, 0.26)
-    return [
-        Placed("wall_straight", models_by_name["wall_straight"], rust,
-               translate=(-1.6, 1.2, -0.6)),
-        Placed("crate", models_by_name["crate"], dark, translate=(1.4, 0.45, 0.8)),
-        Placed("airlock_door", models_by_name["airlock_door"], rust,
-               translate=(0.2, 1.15, 0.0)),
-        Placed("pipe_straight", models_by_name["pipe_straight"], dark,
-               translate=(2.6, 0.12, 1.2)),
+    kp, kr = build_kit()
+    m = dict(kp + kr)
+    half = math.pi / 2
+    placed = [
+        # floor deck 3 x 2 tiles
+        *[Placed("floor_tile", m["floor_tile"], floor_c, (x, 0.06, z))
+          for x in (-2, 0, 2) for z in (0, 2)],
+        # back wall (z = -1): window - straight - door
+        Placed("wall_window", m["wall_window"], steel, (-2, 1.2, -1)),
+        Placed("wall_straight", m["wall_straight"], steel, (0, 1.2, -1)),
+        Placed("wall_door", m["wall_door"], door_c, (2, 1.2, -1)),
+        # side wall (x = -3)
+        Placed("wall_straight", m["wall_straight"], steel,
+               (-3, 1.2, 0), rotate_y=half),
+        Placed("wall_straight", m["wall_straight"], steel,
+               (-3, 1.2, 2), rotate_y=half),
+        # structure
+        Placed("pillar", m["pillar"], steel, (2.5, 1.2, 2.5)),
+        Placed("stairs", m["stairs"], steel, (4.4, 0.3, 1.0)),
+        Placed("railing", m["railing"], steel, (-1.2, 0.5, 3.15)),
+        # props
+        Placed("crate", m["crate"], prop_c, (1.5, 0.45, 1.6)),
+        Placed("barrel", m["barrel"], prop_c, (-1.5, 0.475, 2.4)),
+        Placed("console", m["console"], console_c, (-1.9, 0.52, 1.2)),
+        Placed("rack_server", m["rack_server"], rack_c,
+               (-2.35, 0.95, 1.1), rotate_y=half),
+        Placed("light_strip", m["light_strip"], accent,
+               (0, 2.05, -0.92), emissive=1.0),
+        Placed("pipe_straight", m["pipe_straight"], prop_c, (2.6, 0.12, 2.8)),
+        Placed("ladder", m["ladder"], prop_c,
+               (-2.82, 1.0, 2.6), rotate_y=half),
     ]
+    return placed
 
 
 def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
@@ -187,25 +218,53 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
         "glb_mb": round((pkg / "models" / "hexforge_kit.glb").stat().st_size / 1024**2, 1),
     }
 
-    # ── media renders ────────────────────────────────────────────────
+    # ── media renders (studio quality: floor, shadows, labels) ──────
     if not skip_media:
         w, h = image_size
         media = product_dir / "media"
         (media / "gallery").mkdir(parents=True, exist_ok=True)
 
+        # overview: every model labeled — "what the buyer gets"
         grid = _grid_placements(models, pieces, props)
-        overview = render(grid, w, h, camera=(1.0, 9.0, 25.5), target=(0.0, 1.0, 1.8),
-                          fov_deg=36.0)
+        labels = [((pl.translate[0], 0.02, pl.translate[2]),
+                   pl.name.replace("_", " ")) for pl in grid]
+        overview = render(grid, w, h, camera=(1.0, 8.0, 23.0),
+                          target=(0.0, 1.0, 1.6), fov_deg=36.0,
+                          labels=labels, label_scale=2, ss=2)
+        overlay_text(overview, 44, 40, "HEXFORGE - WHAT YOU GET",
+                     scale=4, color=(255, 214, 92))
+        overlay_text(overview, 44, 104,
+                     "20 MODELS - 10 PIECES - 10 PROPS - 6 PBR TEXTURES - 2 THEMES",
+                     scale=2, color=(214, 222, 235))
+        overlay_text(overview, w - 44, h - 66,
+                     "EVERY PIECE SNAPS TO A 2 M GRID",
+                     scale=2, align="right", color=(150, 220, 255))
+        overlay_text(overview, w - 44, h - 36,
+                     "UNITY 2022.3+ - GLB - OBJ - QA 41/41",
+                     scale=2, align="right", color=(214, 222, 235))
         write_png(media / "overview.png", overview)
-        write_png(media / "gallery" / "render_hero.png", overview)
 
-        hero = render(_hero_placements(models_by_name), w, h,
-                      camera=(3.6, 3.0, 6.2), target=(0.2, 1.0, 0.4), fov_deg=32.0)
+        # hero thumbnail: a small BUILT scene (clean theme)
+        room = _room_scene("clean")
+        hero = render(room, w, h, camera=(5.8, 4.8, 8.6),
+                      target=(0.0, 0.9, 0.9), fov_deg=34.0, ss=2)
+        overlay_text(hero, 44, 40, "HEXFORGE - BUILD YOUR STATION",
+                     scale=3, color=(255, 214, 92))
         write_png(media / "thumbnail.png", hero)
 
-        theme = render(_theme_placements(models_by_name), w, h,
-                       camera=(3.2, 2.6, 5.6), target=(0.2, 1.0, 0.4), fov_deg=32.0)
-        write_png(media / "gallery" / "render_rust_theme.png", theme)
+        # gallery 1: wide clean shot
+        wide = render(room, w, h, camera=(6.8, 5.6, 10.0),
+                      target=(-0.4, 0.7, 0.8), fov_deg=35.0, ss=2)
+        overlay_text(wide, 44, 40, "CLEAN HULL THEME",
+                     scale=3, color=(255, 214, 92))
+        write_png(media / "gallery" / "render_hero.png", wide)
+
+        # gallery 2: rusted industrial theme, same scene
+        rust = render(_room_scene("rust"), w, h, camera=(6.8, 5.6, 10.0),
+                      target=(-0.4, 0.7, 0.8), fov_deg=35.0, ss=2)
+        overlay_text(rust, 44, 40, "RUSTED INDUSTRIAL THEME",
+                     scale=3, color=(255, 196, 130))
+        write_png(media / "gallery" / "render_rust_theme.png", rust)
 
     summary["seconds"] = round(time.time() - t0, 1)
     return summary
