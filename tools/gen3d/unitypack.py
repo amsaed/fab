@@ -48,8 +48,11 @@ def _default_meta(guid: str) -> bytes:
 
 
 def _folder_meta(guid: str) -> bytes:
+    # Modern Unity (>=2019) folder meta: folderAsset + DefaultImporter.
+    # The legacy "FolderImporter:" block breaks package import in 2022.3+.
     return _meta(guid,
-                 "FolderImporter:\n"
+                 "folderAsset: yes\n"
+                 "DefaultImporter:\n"
                  "  externalObjects: {}\n"
                  "  userData: \n  assetBundleName: \n  assetBundleVariant: \n")
 
@@ -206,8 +209,10 @@ def write_unitypackage(path: Path | str, assets: list[UnityAsset]) -> None:
     with open(path, "wb") as raw:
         # filename='' + mtime=0 → byte-identical builds across runs/paths
         with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
+            # USTAR (not GNU/PAX): Unity's package importer is a strict
+            # ustar reader — GNU/PAX extended headers can fail the import.
             with tarfile.open(fileobj=gz, mode="w",
-                              format=tarfile.GNU_FORMAT) as tf:
+                              format=tarfile.USTAR_FORMAT) as tf:
                 for asset in sorted(assets, key=lambda a: a.path):
                     guid = asset.guid
 
