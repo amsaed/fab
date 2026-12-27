@@ -126,8 +126,10 @@ def rebuild_unity_from_zip(zip_path: Path, up_path: Path) -> None:
             if "/" in rel:
                 folders.add(f"{root}/{rel.rsplit('/', 1)[0]}")
             lower = rel.lower()
+            # .glb must NOT get a ModelImporter meta: Unity has no native
+            # glTF importer, so it fails import. DefaultImporter is safe.
             kind = ("texture" if lower.endswith(".png") else
-                    "model" if lower.endswith((".glb", ".obj")) else
+                    "model" if lower.endswith(".obj") else
                     "default")
             assets.append(UnityAsset(apath, zf.read(info), kind))
     for folder in sorted(folders):
