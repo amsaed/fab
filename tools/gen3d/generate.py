@@ -32,6 +32,7 @@ PACKAGE_README = """# HEXFORGE — Advanced Modular Sci-Fi Kit
 ## Contents
 - `models/hexforge_kit.glb`  — glTF 2.0 binary, all 20 models, textures embedded
 - `models/hexforge_kit.obj`  — Wavefront OBJ, all 20 objects
+- `models/pieces/`           — one OBJ per piece (each imports as its own mesh)
 - `models/hexforge_kit.mtl`  — material with relative texture paths
 - `textures/`                — PBR maps (basecolor ×2 themes, normal, roughness ×2, metallic)
 - `manifest.json`            — machine-readable counts (source of truth for the listing)
@@ -39,7 +40,9 @@ PACKAGE_README = """# HEXFORGE — Advanced Modular Sci-Fi Kit
 
 ## Quick start
 1. **Unity**: import `hexforge_unity_vNNNN.unitypackage` (separate download),
-   drag `hexforge_kit.obj` into your scene, assign `Materials/HexforgeClean`.
+   drag any prefab from `Prefabs/` into your scene (clean theme preset),
+   or drag a single piece from `models/pieces/` and assign
+   `Materials/HexforgeClean`.
 2. **Blender / Unreal / Godot / web**: drag `hexforge_kit.glb` in.
 3. **OBJ users**: keep `models/` and `textures/` folders together (the .mtl
    references `../textures/`).
@@ -196,6 +199,14 @@ def generate(product_dir: Path, *, size_bc: int = 2048, size_mr: int = 1024,
     write_glb(pkg / "models" / "hexforge_kit.glb", models, embedded, material)
     write_obj(pkg / "models" / "hexforge_kit.obj", models,
               mtl_name="hexforge_kit.mtl", material_name="hexforge_material")
+    # Per-piece OBJs: the combined file imports as ONE mesh in Unity;
+    # pieces separately = clean individual mesh assets (+ prefabs later).
+    pieces_dir = pkg / "models" / "pieces"
+    pieces_dir.mkdir(parents=True, exist_ok=True)
+    for piece_name, piece_mesh in models:
+        write_obj(pieces_dir / f"{piece_name}.obj", [(piece_name, piece_mesh)],
+                  mtl_name="../hexforge_kit.mtl",
+                  material_name="hexforge_material")
     write_mtl(pkg / "models" / "hexforge_kit.mtl",
               material_name="hexforge_material",
               basecolor_rel="../textures/kit_clean_basecolor.png",
