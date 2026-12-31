@@ -53,8 +53,8 @@ never fights you.
 
 HOW TO USE IT
 
-1. Unity: import the unitypackage, drop the model in your scene,
-   assign HexforgeClean.
+1. Unity: import the unitypackage, then drag any ready prefab from
+   the Prefabs folder into your scene (clean theme preset).
 2. Everywhere else: import the GLB (or OBJ) into your engine.
 3. Drop pieces on the grid — they line up because they were built to.
 4. Want the rusted look? Point the material at the kit_rust_* maps, or

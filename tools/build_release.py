@@ -112,11 +112,13 @@ def rebuild_unity_from_zip(zip_path: Path, up_path: Path) -> None:
     sys.path.insert(0, str(REPO_ROOT / "tools"))
     from gen3d import unity_scripts
     from gen3d.unitypack import (UnityAsset, asset_guid, material_yaml,
-                                 write_unitypackage)
+                                 prefab_yaml, write_unitypackage)
 
     root = "Assets/Hexforge"
     assets: list[UnityAsset] = []
-    folders: set[str] = {root, f"{root}/Materials", f"{root}/Scripts"}
+    folders: set[str] = {root, f"{root}/Materials", f"{root}/Scripts",
+                             f"{root}/Prefabs"}
+    piece_rels: list[str] = []
     with zipfile.ZipFile(zip_path) as zf:
         for info in sorted(zf.infolist(), key=lambda i: i.filename):
             if info.is_dir():
@@ -132,6 +134,8 @@ def rebuild_unity_from_zip(zip_path: Path, up_path: Path) -> None:
                     "model" if lower.endswith(".obj") else
                     "default")
             assets.append(UnityAsset(apath, zf.read(info), kind))
+            if rel.startswith("models/pieces/") and rel.endswith(".obj"):
+                piece_rels.append(rel)
     for folder in sorted(folders):
         assets.insert(0, UnityAsset(folder, None, "folder"))
 
@@ -153,6 +157,17 @@ def rebuild_unity_from_zip(zip_path: Path, up_path: Path) -> None:
         UnityAsset(f"{root}/Scripts/HexforgeGridSnap.cs",
                    unity_scripts.GRID_SNAP.encode("utf-8"), "mono"),
     ]
+    # One prefab per piece (clean-theme material preset) so every piece
+    # is a ready-to-drag asset matching the listing overview images.
+    clean_guid = asset_guid(f"{root}/Materials/HexforgeClean.mat")
+    for rel in sorted(piece_rels):
+        piece_name = rel.rsplit("/", 1)[1][:-4]
+        assets.append(UnityAsset(
+            f"{root}/Prefabs/{piece_name}.prefab",
+            prefab_yaml(piece_name,
+                        mesh_guid=asset_guid(f"{root}/{rel}"),
+                        material_guid=clean_guid),
+            "prefab"))
     write_unitypackage(up_path, assets)
     size_mb = up_path.stat().st_size / 1024**2
     print(f"✅ rebuilt {_rel(up_path)} from final zip  ({size_mb:.1f} MB)")
